@@ -8,9 +8,10 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
         body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background-color: #f3f4f6; }
-        .perspective { perspective: 1000px; }
-        .transform-style-3d { transform-style: preserve-3d; }
-        .backface-hidden { backface-visibility: hidden; }
+        .perspective { perspective: 1000px; -webkit-perspective: 1000px; }
+        .transform-style-3d { transform-style: preserve-3d; -webkit-transform-style: preserve-3d; }
+        .backface-hidden { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+        .rotate-y-0 { transform: rotateY(0deg); }
         .rotate-y-180 { transform: rotateY(180deg); }
         .card-transition { transition: transform 0.6s cubic-bezier(0.4, 0.2, 0.2, 1); }
         /* Hide scrollbar for a cleaner mobile app feel */
@@ -100,16 +101,19 @@
                         <span id="progressText" class="min-w-[45px] text-right text-xs font-bold text-slate-600">0/0</span>
                     </div>
 
-                    <div class="flex-1 perspective relative w-full mb-5 cursor-pointer" onclick="flipCard()">
+                    <div id="cardContainer" class="flex-1 perspective relative w-full mb-5 cursor-pointer select-none">
                         <div id="cardInner" class="w-full h-full absolute transform-style-3d card-transition shadow-xl rounded-3xl">
                             <!-- Front -->
-                            <div class="absolute w-full h-full bg-white rounded-3xl backface-hidden flex flex-col items-center justify-center p-6 border-2 border-slate-100">
+                            <div id="cardFront" class="absolute w-full h-full bg-white rounded-3xl backface-hidden rotate-y-0 flex flex-col items-center justify-center p-6 border-2 border-slate-100">
                                 <span class="text-sm text-slate-400 absolute top-4 font-medium"><i class="fa-regular fa-hand-pointer mr-1"></i> Tap to flip</span>
                                 <h3 id="cardWord" class="text-5xl font-black text-slate-800 text-center break-words">Word</h3>
                             </div>
                             <!-- Back (Multi-Sense Layout) -->
-                            <div class="absolute w-full h-full bg-indigo-50 rounded-3xl backface-hidden rotate-y-180 flex flex-col p-5 border-2 border-indigo-100 overflow-hidden">
-                                <div class="shrink-0 text-center pb-3 border-b border-indigo-200/70">
+                            <div id="cardBack" class="absolute w-full h-full bg-indigo-50 rounded-3xl backface-hidden rotate-y-180 pointer-events-none flex flex-col p-5 border-2 border-indigo-100 overflow-hidden">
+                                <div class="shrink-0 text-center pb-3 border-b border-indigo-200/70 relative">
+                                    <span class="text-[11px] text-indigo-400/90 font-medium inline-flex items-center gap-1 mb-1">
+                                        <i class="fa-solid fa-repeat text-[10px]"></i> Tap to flip
+                                    </span>
                                     <h3 id="cardWordBack" class="text-2xl sm:text-3xl font-black text-indigo-900 text-center break-words">Word</h3>
                                     <div class="flex items-center justify-center gap-2 mt-1">
                                         <span id="cardPos" class="text-xs font-bold text-indigo-500 italic tracking-wide"></span>
@@ -117,7 +121,7 @@
                                     </div>
                                 </div>
                                 <!-- Scrollable Senses Container -->
-                                <div id="cardSensesContainer" class="flex-1 w-full overflow-y-auto pt-3 space-y-2.5 text-left" onclick="event.stopPropagation()">
+                                <div id="cardSensesContainer" class="flex-1 w-full overflow-y-auto pt-3 space-y-2.5 text-left">
                                     <!-- Dynamically populated senses -->
                                 </div>
                             </div>
@@ -326,6 +330,9 @@
         let sessionOriginalStates = []; 
         let currentCardIndex = 0;
         let isFlipped = false;
+        let hasRevealedBack = false;
+        let isCardTransitioning = false;
+        let endSessionTimer = null;
         
         // Settings State
         let currentLibrary = '';
@@ -950,8 +957,44 @@
             }
         }
 
+        function syncCardFaceInteractivity() {
+            const frontEl = document.getElementById('cardFront');
+            const backEl = document.getElementById('cardBack');
+            if (frontEl && backEl) {
+                frontEl.classList.toggle('pointer-events-none', isFlipped);
+                backEl.classList.toggle('pointer-events-none', !isFlipped);
+            }
+        }
+
+        function resetCardState(instant = true) {
+            if (endSessionTimer) {
+                clearTimeout(endSessionTimer);
+                endSessionTimer = null;
+            }
+            const cardInner = document.getElementById('cardInner');
+            if (cardInner) {
+                if (instant) cardInner.style.transition = 'none';
+                cardInner.classList.remove('rotate-y-180');
+                if (instant) {
+                    // Force reflow before restoring transition so next user flip animates smoothly
+                    void cardInner.offsetWidth;
+                    cardInner.style.transition = '';
+                }
+            }
+            isFlipped = false;
+            hasRevealedBack = false;
+            isCardTransitioning = false;
+            syncCardFaceInteractivity();
+            const actionBtns = document.getElementById('actionButtons');
+            if (actionBtns) {
+                actionBtns.classList.add('opacity-50', 'pointer-events-none');
+            }
+        }
+
         function launchSession() {
             if (sessionWords.length === 0) return;
+
+            resetCardState(true);
 
             sessionOriginalStates = sessionWords.map(w => ({
                 id: w.id,
@@ -1049,27 +1092,30 @@
                 await batch.commit().catch(e => console.error("Rollback failed", e));
             }
 
-            const cardInner = document.getElementById('cardInner');
-            cardInner.style.transition = 'none'; 
-            cardInner.classList.remove('rotate-y-180');
-            isFlipped = false;
-            requestAnimationFrame(() => cardInner.style.transition = '');
-
             resetSessionUI();
         };
 
         window.flipCard = () => {
-            if (isFlipped) return; 
+            if (isCardTransitioning) return;
             const cardInner = document.getElementById('cardInner');
-            cardInner.classList.add('rotate-y-180');
-            isFlipped = true;
-            document.getElementById('actionButtons').classList.remove('opacity-50', 'pointer-events-none');
+            if (!cardInner) return;
+
+            isFlipped = !isFlipped;
+            cardInner.classList.toggle('rotate-y-180', isFlipped);
+            syncCardFaceInteractivity();
+
+            if (isFlipped && !hasRevealedBack) {
+                hasRevealedBack = true;
+                document.getElementById('actionButtons').classList.remove('opacity-50', 'pointer-events-none');
+            }
         };
 
         window.handleAnswer = async (answer) => {
-            if (!isFlipped) return;
-            
+            if (!hasRevealedBack || isCardTransitioning) return;
             const sessionWord = sessionWords[currentCardIndex];
+            if (!sessionWord) return;
+
+            isCardTransitioning = true;
             const currentWord = allWords.find(w => w.id === sessionWord.id) || sessionWord;
             
             let newStatus = 'unknown';
@@ -1104,17 +1150,24 @@
 
             currentCardIndex++;
             if (currentCardIndex >= sessionWords.length) {
-                setTimeout(endSession, 300);
+                if (endSessionTimer) clearTimeout(endSessionTimer);
+                endSessionTimer = setTimeout(() => {
+                    endSessionTimer = null;
+                    endSession();
+                }, 300);
             } else {
                 const cardInner = document.getElementById('cardInner');
-                cardInner.style.transition = 'none'; 
+                cardInner.style.transition = 'none';
                 cardInner.classList.remove('rotate-y-180');
                 isFlipped = false;
-                
+                hasRevealedBack = false;
+                syncCardFaceInteractivity();
+
                 requestAnimationFrame(() => {
                     requestAnimationFrame(() => {
-                        cardInner.style.transition = ''; 
+                        cardInner.style.transition = '';
                         renderCurrentCard();
+                        isCardTransitioning = false;
                     });
                 });
             }
@@ -1171,6 +1224,7 @@
         }
 
         function endSession() {
+            resetCardState(true);
             const flashEl = document.getElementById('flashcardArea');
             flashEl.classList.add('hidden');
             flashEl.classList.remove('flex');
@@ -1182,6 +1236,10 @@
         }
 
         window.resetSessionUI = () => {
+            resetCardState(true);
+            sessionWords = [];
+            sessionOriginalStates = [];
+            currentCardIndex = 0;
             const flashEl = document.getElementById('flashcardArea');
             flashEl.classList.add('hidden');
             flashEl.classList.remove('flex');
@@ -1196,7 +1254,8 @@
             currentLibrary = document.getElementById('settingLibrary').value;
             userSettings.currentLibrary = currentLibrary;
             localStorage.setItem('vocabMasterSettings', JSON.stringify(userSettings));
-            setupRealtimeListener(); 
+            resetSessionUI();
+            setupRealtimeListener();
         };
 
         function loadSettingsFromLocal() {
@@ -1221,7 +1280,40 @@
             }
         }, 30000);
 
+        function setupCardTapHandler() {
+            const cardContainer = document.getElementById('cardContainer');
+            if (!cardContainer) return;
+
+            let pointerStartX = 0;
+            let pointerStartY = 0;
+            let pointerMoved = false;
+
+            cardContainer.addEventListener('pointerdown', (e) => {
+                pointerStartX = e.clientX;
+                pointerStartY = e.clientY;
+                pointerMoved = false;
+            }, { passive: true });
+
+            cardContainer.addEventListener('pointermove', (e) => {
+                if (pointerMoved) return;
+                const dx = Math.abs(e.clientX - pointerStartX);
+                const dy = Math.abs(e.clientY - pointerStartY);
+                if (dx > 10 || dy > 10) {
+                    pointerMoved = true;
+                }
+            }, { passive: true });
+
+            cardContainer.addEventListener('click', () => {
+                if (pointerMoved) {
+                    pointerMoved = false;
+                    return;
+                }
+                window.flipCard();
+            });
+        }
+
         function bootApp() {
+            setupCardTapHandler();
             switchView('learn');
             initApp();
         }
