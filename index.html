@@ -26,37 +26,53 @@
             <h1 class="text-lg font-bold flex items-center gap-2">
                 <i class="fa-solid fa-brain"></i> VocabMaster
             </h1>
-            <div id="connectionStatus" class="text-[10px] bg-indigo-500 px-2 py-1 rounded-full flex items-center gap-1">
-                <div class="w-1.5 h-1.5 bg-yellow-300 rounded-full animate-pulse"></div> Connecting...
-            </div>
+            <button type="button" onclick="openConnectionModal()" id="connectionStatus" class="text-[10px] bg-indigo-500 hover:opacity-90 px-2.5 py-1 rounded-full flex items-center gap-1.5 transition cursor-pointer" title="Tap for connection details">
+                <div class="w-1.5 h-1.5 bg-yellow-300 rounded-full animate-pulse"></div>
+                <span>Connecting...</span>
+            </button>
         </header>
 
         <!-- Main Content Area -->
         <main class="flex-1 overflow-hidden relative" id="mainContent">
             
             <!-- View: Learn -->
-            <div id="view-learn" class="view-section h-full flex flex-col p-3 hidden">
+            <div id="view-learn" class="view-section h-full flex-col p-3 hidden">
                 
                 <!-- Dashboard -->
                 <div id="sessionSetup" class="h-full w-full flex flex-col gap-3 justify-between">
                     
+                    <!-- Offline / Connection Error Banner (Hidden when connected) -->
+                    <div id="connectionErrorBanner" class="hidden bg-rose-50 border border-rose-200 rounded-2xl px-3.5 py-2.5 items-center justify-between gap-2 shrink-0">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <i class="fa-solid fa-circle-exclamation text-rose-500 shrink-0"></i>
+                            <span id="connectionErrorText" class="text-xs font-medium text-rose-800 truncate">Unable to connect to database</span>
+                        </div>
+                        <button type="button" onclick="retryConnection()" class="bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold px-3 py-1.5 rounded-xl shrink-0 active:scale-95 transition">
+                            Retry
+                        </button>
+                    </div>
+
                     <!-- Review Card -->
-                    <div class="flex-1 bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col items-center justify-evenly p-4 text-center">
+                    <div class="flex-1 min-h-0 bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col items-center justify-evenly p-4 text-center">
                         <div class="w-12 h-12 bg-amber-100 text-amber-500 rounded-full flex items-center justify-center shrink-0 shadow-sm">
                             <i class="fa-solid fa-clock-rotate-left text-xl"></i>
                         </div>
-                        <div>
+                        <div class="flex flex-col items-center">
                             <h2 class="text-lg font-black text-slate-800 mb-1">Review</h2>
-                            <p class="text-slate-500 text-xs font-medium"><span id="reviewWordsText" class="text-amber-600 font-bold text-sm">0</span> due today</p>
+                            <p class="text-slate-500 text-xs font-medium"><span id="reviewWordsText" class="text-amber-600 font-bold text-sm">0</span> <span id="reviewDueLabel">due today</span></p>
+                            <span id="intensiveModeBadge" class="hidden mt-1.5 items-center gap-1 text-[10px] font-bold bg-amber-100 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full">
+                                <i class="fa-solid fa-fire text-[9px]"></i>
+                                <span id="intensiveModeBadgeText">Intensive</span>
+                            </span>
                         </div>
                         
-                        <button onclick="startReviewSession()" id="btnStartReview" class="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold py-3 text-sm rounded-xl shadow-md transition-transform active:scale-95 disabled:opacity-50 disabled:active:scale-100 flex items-center justify-center gap-2 shrink-0">
-                            <i class="fa-solid fa-rotate-left"></i> Start Review
+                        <button type="button" onclick="startReviewSession()" id="btnStartReview" disabled class="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold py-3 text-sm rounded-xl shadow-md transition-transform active:scale-95 disabled:opacity-50 disabled:active:scale-100 flex items-center justify-center gap-2 shrink-0">
+                            <i class="fa-solid fa-spinner fa-spin"></i> Loading...
                         </button>
                     </div>
 
                     <!-- New Words Card -->
-                    <div class="flex-1 bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col items-center justify-evenly p-4 text-center">
+                    <div class="flex-1 min-h-0 bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col items-center justify-evenly p-4 text-center">
                         <div class="w-12 h-12 bg-emerald-100 text-emerald-500 rounded-full flex items-center justify-center shrink-0 shadow-sm">
                             <i class="fa-solid fa-seedling text-xl"></i>
                         </div>
@@ -65,8 +81,8 @@
                             <p class="text-slate-500 text-xs font-medium"><span id="newWordsText" class="text-emerald-600 font-bold text-sm">0</span> untouched</p>
                         </div>
 
-                        <button onclick="startNewSession()" id="btnStartNew" class="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3 text-sm rounded-xl shadow-md transition-transform active:scale-95 disabled:opacity-50 disabled:active:scale-100 flex items-center justify-center gap-2 shrink-0">
-                            <i class="fa-solid fa-play"></i> Start Learning
+                        <button type="button" onclick="startNewSession()" id="btnStartNew" disabled class="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3 text-sm rounded-xl shadow-md transition-transform active:scale-95 disabled:opacity-50 disabled:active:scale-100 flex items-center justify-center gap-2 shrink-0">
+                            <i class="fa-solid fa-spinner fa-spin"></i> Loading...
                         </button>
                     </div>
 
@@ -75,7 +91,7 @@
                 <!-- Flashcard Area -->
                 <div id="flashcardArea" class="hidden h-full flex-col">
                     <div class="flex justify-between items-center mb-4 text-sm font-medium text-slate-500">
-                        <button onclick="abortAndResetSession()" class="text-slate-400 hover:text-rose-500 transition-colors flex items-center gap-1 pr-2 border-r border-slate-300" title="Quit and save progress">
+                        <button type="button" onclick="abortAndResetSession()" class="text-slate-400 hover:text-rose-500 transition-colors flex items-center gap-1 pr-2 border-r border-slate-300" title="Quit and save progress">
                             <i class="fa-solid fa-arrow-rotate-left"></i> Quit
                         </button>
                         <div class="flex-1 mx-3 bg-slate-200 rounded-full h-2.5 overflow-hidden">
@@ -101,7 +117,7 @@
                                     </div>
                                 </div>
                                 <!-- Scrollable Senses Container -->
-                                <div id="cardSensesContainer" class="flex-1 w-full overflow-y-auto pt-3 space-y-2.5 text-left">
+                                <div id="cardSensesContainer" class="flex-1 w-full overflow-y-auto pt-3 space-y-2.5 text-left" onclick="event.stopPropagation()">
                                     <!-- Dynamically populated senses -->
                                 </div>
                             </div>
@@ -110,34 +126,34 @@
 
                     <!-- Action Buttons -->
                     <div id="actionButtons" class="grid grid-cols-2 gap-4 mb-2 opacity-50 pointer-events-none transition-opacity shrink-0">
-                        <button onclick="handleAnswer('unknown')" class="bg-rose-100 text-rose-700 hover:bg-rose-200 font-bold py-5 rounded-2xl flex flex-col items-center gap-2 active:scale-95 transition-transform shadow-sm">
+                        <button type="button" onclick="handleAnswer('unknown')" class="bg-rose-100 text-rose-700 hover:bg-rose-200 font-bold py-5 rounded-2xl flex flex-col items-center gap-2 active:scale-95 transition-transform shadow-sm">
                             <i class="fa-solid fa-xmark text-2xl"></i>
                             <span class="text-sm uppercase tracking-wider">Unknown</span>
                         </button>
-                        <button onclick="handleAnswer('known')" class="bg-emerald-100 text-emerald-700 hover:bg-emerald-200 font-bold py-5 rounded-2xl flex flex-col items-center gap-2 active:scale-95 transition-transform shadow-sm">
+                        <button type="button" onclick="handleAnswer('known')" class="bg-emerald-100 text-emerald-700 hover:bg-emerald-200 font-bold py-5 rounded-2xl flex flex-col items-center gap-2 active:scale-95 transition-transform shadow-sm">
                             <i class="fa-solid fa-check text-2xl"></i>
                             <span class="text-sm uppercase tracking-wider">Known</span>
                         </button>
                     </div>
                 </div>
                 
-                <div id="sessionComplete" class="hidden flex-1 flex flex-col items-center justify-center text-center">
+                <div id="sessionComplete" class="hidden flex-1 flex-col items-center justify-center text-center">
                     <i class="fa-solid fa-trophy text-7xl text-yellow-400 mb-6 drop-shadow-md"></i>
                     <h2 class="text-3xl font-black text-slate-800 mb-2">Awesome!</h2>
                     <p class="text-slate-500 mb-8 font-medium">You've finished this batch.</p>
-                    <button onclick="resetSessionUI()" class="bg-slate-800 hover:bg-slate-900 text-white font-bold py-4 px-10 rounded-full shadow-lg active:scale-95 transition-transform">
+                    <button type="button" onclick="resetSessionUI()" class="bg-slate-800 hover:bg-slate-900 text-white font-bold py-4 px-10 rounded-full shadow-lg active:scale-95 transition-transform">
                         Back to Dashboard
                     </button>
                 </div>
             </div>
 
             <!-- View: Settings -->
-            <div id="view-settings" class="view-section p-6 hidden">
-                <h2 class="text-2xl font-black text-slate-800 mb-6 border-b border-slate-200 pb-3 flex items-center gap-2">
+            <div id="view-settings" class="view-section h-full overflow-y-auto p-5 sm:p-6 hidden">
+                <h2 class="text-2xl font-black text-slate-800 mb-5 border-b border-slate-200 pb-3 flex items-center gap-2">
                     <i class="fa-solid fa-gear text-slate-400"></i> Settings
                 </h2>
                 
-                <div class="space-y-6">
+                <div class="space-y-5 pb-6">
                     <!-- Library Selection & Stats -->
                     <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
                         <label class="block text-xs font-bold text-slate-400 uppercase tracking-widest mb-3 border-b border-slate-100 pb-2">Library Overview</label>
@@ -159,17 +175,60 @@
                             </div>
                         </div>
                     </div>
+
+                    <!-- Unknown Intensive Review Mode (Scheme 1) -->
+                    <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+                        <div class="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                            <div>
+                                <div class="text-xs font-bold text-amber-600 uppercase tracking-wider flex items-center gap-1.5">
+                                    <i class="fa-solid fa-fire"></i> Unknown Intensive Mode
+                                </div>
+                                <p class="text-[11px] text-slate-400 mt-0.5">Review Unknown words multiple times per day</p>
+                            </div>
+                            <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                                <input type="checkbox" id="settingIntensiveEnabled" class="sr-only peer" onchange="saveIntensiveSettings()">
+                                <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
+                            </label>
+                        </div>
+
+                        <div id="intensiveOptionsBox" class="space-y-3.5 transition-opacity">
+                            <div>
+                                <label for="settingIntensiveCooldown" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Cooldown Interval</label>
+                                <select id="settingIntensiveCooldown" class="w-full border-2 border-slate-200 rounded-xl p-2.5 bg-slate-50 text-sm focus:border-amber-500 focus:outline-none font-semibold text-slate-700" onchange="saveIntensiveSettings()">
+                                    <option value="0">0 min (Anytime / Immediate)</option>
+                                    <option value="15">15 minutes</option>
+                                    <option value="30">30 minutes</option>
+                                    <option value="60">1 hour</option>
+                                    <option value="120">2 hours</option>
+                                    <option value="240">4 hours</option>
+                                    <option value="360">6 hours</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label for="settingIntensiveEndDate" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Auto-End Date (Optional)</label>
+                                <div class="flex items-center gap-2">
+                                    <input type="date" id="settingIntensiveEndDate" class="flex-1 border-2 border-slate-200 rounded-xl p-2.5 bg-slate-50 text-sm focus:border-amber-500 focus:outline-none font-semibold text-slate-700" onchange="saveIntensiveSettings()">
+                                    <button type="button" onclick="clearIntensiveEndDate()" class="bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs px-3 py-2.5 rounded-xl transition shrink-0">Clear</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="intensiveModeStatusBox" class="rounded-xl p-3 text-xs bg-slate-50 border border-slate-200/80 text-slate-600 leading-relaxed">
+                            Standard mode: Unknown words are due next day at 00:00.
+                        </div>
+                    </div>
                 </div>
             </div>
         </main>
 
         <!-- Bottom Nav -->
         <nav class="bg-white border-t border-slate-200 flex justify-around pb-[env(safe-area-inset-bottom)] pt-2 px-2 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] z-10 shrink-0">
-            <button onclick="switchView('learn')" id="nav-learn" class="nav-btn flex-1 flex flex-col items-center py-2 text-indigo-600 transition-colors">
+            <button type="button" onclick="switchView('learn')" id="nav-learn" class="nav-btn flex-1 flex flex-col items-center py-2 text-indigo-600 transition-colors">
                 <i class="fa-solid fa-book-open text-xl mb-1"></i>
                 <span class="text-[10px] font-medium">Learn</span>
             </button>
-            <button onclick="switchView('settings')" id="nav-settings" class="nav-btn flex-1 flex flex-col items-center py-2 text-slate-400 hover:text-indigo-500 transition-colors">
+            <button type="button" onclick="switchView('settings')" id="nav-settings" class="nav-btn flex-1 flex flex-col items-center py-2 text-slate-400 hover:text-indigo-500 transition-colors">
                 <i class="fa-solid fa-gear text-xl mb-1"></i>
                 <span class="text-[10px] font-medium">Settings</span>
             </button>
@@ -177,27 +236,57 @@
     </div>
 
     <!-- Custom Modal for Alerts -->
-    <div id="customModal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4">
+    <div id="customModal" class="fixed inset-0 bg-black/50 z-50 hidden items-center justify-center p-4">
         <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl transform scale-95 transition-transform" id="modalContent">
             <h3 class="text-lg font-bold mb-2" id="modalTitle">Notice</h3>
-            <p class="text-slate-600 mb-6 text-sm" id="modalMessage">Message content</p>
-            <button onclick="closeModal()" class="w-full bg-indigo-600 text-white font-bold py-3 rounded-xl active:scale-95 transition-transform text-sm">OK</button>
+            <p class="text-slate-600 mb-6 text-sm whitespace-pre-line break-words" id="modalMessage">Message content</p>
+            <button type="button" onclick="closeModal()" class="w-full bg-indigo-600 text-white font-bold py-3 rounded-xl active:scale-95 transition-transform text-sm">OK</button>
+        </div>
+    </div>
+
+    <!-- Connection Diagnostic & Retry Modal -->
+    <div id="connectionModal" class="fixed inset-0 bg-black/50 z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between gap-2">
+                <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                    <i id="connModalIcon" class="fa-solid fa-circle-info text-indigo-600"></i>
+                    <span id="connModalTitle">Connection Status</span>
+                </h3>
+                <button type="button" onclick="closeConnectionModal()" class="text-slate-400 hover:text-slate-600 text-2xl leading-none">&times;</button>
+            </div>
+
+            <div id="connModalSummary" class="rounded-xl p-3 text-xs bg-slate-50 border border-slate-200 space-y-1.5">
+                <!-- Populated dynamically -->
+            </div>
+
+            <div id="connModalErrorBox" class="hidden rounded-xl p-3 text-xs bg-rose-50 border border-rose-200 text-rose-800 space-y-1">
+                <div class="font-bold">Error Details:</div>
+                <div id="connModalErrorCode" class="font-mono text-[11px]"></div>
+                <div id="connModalErrorMsg" class="break-words"></div>
+            </div>
+
+            <div class="flex gap-2">
+                <button type="button" onclick="closeConnectionModal()" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2.5 rounded-xl text-xs transition">Close</button>
+                <button type="button" onclick="retryConnection()" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs shadow-sm active:scale-95 transition flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-rotate-right"></i> Retry
+                </button>
+            </div>
         </div>
     </div>
 
     <!-- Quit Session Modal -->
-    <div id="quitModal" class="fixed inset-0 bg-black/50 z-50 hidden flex items-center justify-center p-4">
+    <div id="quitModal" class="fixed inset-0 bg-black/50 z-50 hidden items-center justify-center p-4">
         <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl transform scale-95 transition-transform" id="quitModalContent">
             <h3 class="text-xl font-bold text-slate-800 mb-2">End Session</h3>
             <p class="text-slate-600 mb-6 text-sm font-medium">Are you sure you want to quit early?<br>Choose how to handle the words you just reviewed:</p>
             <div class="flex flex-col gap-3">
-                <button onclick="executeQuit(true)" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl shadow-md active:scale-95 transition-transform text-sm">
+                <button type="button" onclick="executeQuit(true)" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl shadow-md active:scale-95 transition-transform text-sm">
                     Save progress and quit
                 </button>
-                <button onclick="executeQuit(false)" class="w-full bg-rose-100 text-rose-700 hover:bg-rose-200 font-bold py-3 rounded-xl shadow-sm active:scale-95 transition-transform text-sm">
+                <button type="button" onclick="executeQuit(false)" class="w-full bg-rose-100 text-rose-700 hover:bg-rose-200 font-bold py-3 rounded-xl shadow-sm active:scale-95 transition-transform text-sm">
                     Discard progress (Undo reviews)
                 </button>
-                <button onclick="closeQuitModal()" class="w-full bg-slate-100 text-slate-600 hover:bg-slate-200 font-bold py-3 rounded-xl shadow-sm active:scale-95 transition-transform text-sm">
+                <button type="button" onclick="closeQuitModal()" class="w-full bg-slate-100 text-slate-600 hover:bg-slate-200 font-bold py-3 rounded-xl shadow-sm active:scale-95 transition-transform text-sm">
                     Cancel (Continue learning)
                 </button>
             </div>
@@ -205,9 +294,9 @@
     </div>
 
     <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, collection, onSnapshot, updateDoc, writeBatch, arrayUnion } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getFirestore, initializeFirestore, doc, collection, getDoc, onSnapshot, setDoc, updateDoc, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         const appId = 'my-vocab-master-app'; 
         const firebaseConfig = {
@@ -220,7 +309,15 @@
             measurementId: "G-WEPFETFMV0"
         };
 
-        let app, auth, db, userId;
+        let app = null;
+        let auth = null;
+        let db = null;
+        let userId = null;
+        let isCloudConnected = false;
+        let isLoadingData = true;
+        let lastAuthError = null;
+        let lastFirestoreError = null;
+        let unsubscribeMetaSnapshot = null;
         let unsubscribeSnapshot = null;
         
         // App State
@@ -236,6 +333,11 @@
         let userSettings = {
             currentLibrary: ''
         };
+        let unknownIntensiveMode = {
+            enabled: false,
+            cooldownMinutes: 0,
+            endDate: ''
+        };
 
         const getLibraryCollection = (lib) => collection(db, 'artifacts', appId, 'public', 'data', lib);
         const getWordDoc = (lib, docId) => doc(db, 'artifacts', appId, 'public', 'data', lib, docId);
@@ -248,6 +350,19 @@
                 .replace(/>/g, '&gt;')
                 .replace(/"/g, '&quot;')
                 .replace(/'/g, '&#39;');
+        }
+
+        function withTimeout(promise, ms, message) {
+            return Promise.race([
+                promise,
+                new Promise((_, reject) => {
+                    setTimeout(() => {
+                        const err = new Error(message);
+                        err.code = 'deadline-exceeded';
+                        reject(err);
+                    }, ms);
+                })
+            ]);
         }
 
         /**
@@ -274,21 +389,229 @@
             return [];
         }
 
+        function normalizeIntensiveConfig(raw) {
+            if (!raw || typeof raw !== 'object') {
+                return { enabled: false, cooldownMinutes: 0, endDate: '' };
+            }
+            const cd = Number(raw.cooldownMinutes);
+            return {
+                enabled: Boolean(raw.enabled),
+                cooldownMinutes: !isNaN(cd) && cd >= 0 ? cd : 0,
+                endDate: typeof raw.endDate === 'string' ? raw.endDate.trim() : ''
+            };
+        }
+
+        function isIntensiveModeExpired(cfg = unknownIntensiveMode, now = new Date()) {
+            if (!cfg || !cfg.enabled || !cfg.endDate) return false;
+            const parts = String(cfg.endDate).split('-').map(Number);
+            if (parts.length !== 3 || parts.some(isNaN)) return false;
+            const endExclusive = new Date(parts[0], parts[1] - 1, parts[2] + 1, 0, 0, 0, 0);
+            return now >= endExclusive;
+        }
+
+        function isIntensiveModeActive(now = new Date()) {
+            if (!unknownIntensiveMode || !unknownIntensiveMode.enabled) return false;
+            return !isIntensiveModeExpired(unknownIntensiveMode, now);
+        }
+
+        function formatCooldownLabel(mins) {
+            const m = Number(mins) || 0;
+            if (m <= 0) return 'Anytime';
+            if (m < 60) return `${m}m`;
+            return `${m / 60}h`;
+        }
+
+        function isSameLocalDay(d1, d2) {
+            return d1.getFullYear() === d2.getFullYear() &&
+                   d1.getMonth() === d2.getMonth() &&
+                   d1.getDate() === d2.getDate();
+        }
+
+        /**
+         * Updates reviewHistory: if reviewing 'unknown' consecutively on the same local day,
+         * only updates the last entry's timestamp to the latest review time instead of appending.
+         */
+        function buildUpdatedReviewHistory(existingHistory, nowDate, newStatus) {
+            const nowIso = nowDate.toISOString();
+            const history = Array.isArray(existingHistory)
+                ? existingHistory
+                    .filter(e => e && e.timestamp && !isNaN(new Date(e.timestamp).getTime()))
+                    .map(e => ({ ...e }))
+                    .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())
+                : [];
+
+            const lastEntry = history.length > 0 ? history[history.length - 1] : null;
+            if (
+                newStatus === 'unknown' &&
+                lastEntry &&
+                lastEntry.status === 'unknown' &&
+                isSameLocalDay(new Date(lastEntry.timestamp), nowDate)
+            ) {
+                lastEntry.timestamp = nowIso;
+            } else {
+                history.push({ timestamp: nowIso, status: newStatus });
+            }
+            return history;
+        }
+
+        function updateIntensiveSettingsUI() {
+            const chk = document.getElementById('settingIntensiveEnabled');
+            const sel = document.getElementById('settingIntensiveCooldown');
+            const dateInput = document.getElementById('settingIntensiveEndDate');
+            const optBox = document.getElementById('intensiveOptionsBox');
+            const statusBox = document.getElementById('intensiveModeStatusBox');
+            if (!chk || !sel || !dateInput || !statusBox) return;
+
+            chk.checked = Boolean(unknownIntensiveMode.enabled);
+            const cdStr = String(unknownIntensiveMode.cooldownMinutes ?? 0);
+            if ([...sel.options].some(o => o.value === cdStr)) {
+                sel.value = cdStr;
+            } else {
+                sel.value = '0';
+            }
+            dateInput.value = unknownIntensiveMode.endDate || '';
+
+            if (optBox) {
+                optBox.classList.toggle('opacity-50', !unknownIntensiveMode.enabled);
+            }
+
+            const now = new Date();
+            if (!unknownIntensiveMode.enabled) {
+                statusBox.className = 'rounded-xl p-3 text-xs bg-slate-50 border border-slate-200/80 text-slate-600 leading-relaxed';
+                statusBox.innerText = 'Standard mode: Unknown words become due next day at 00:00. Known words keep 6-day / 30-day schedule.';
+            } else if (isIntensiveModeExpired(unknownIntensiveMode, now)) {
+                statusBox.className = 'rounded-xl p-3 text-xs bg-slate-100 border border-slate-300 text-slate-600 leading-relaxed';
+                statusBox.innerText = `Ended on ${unknownIntensiveMode.endDate} — automatically reverted to standard next-day 00:00 schedule. Clear or extend the date to reactivate.`;
+            } else {
+                const cdLabel = formatCooldownLabel(unknownIntensiveMode.cooldownMinutes);
+                const endHint = unknownIntensiveMode.endDate ? ` (until ${unknownIntensiveMode.endDate})` : '';
+                statusBox.className = 'rounded-xl p-3 text-xs bg-amber-50 border border-amber-200 text-amber-900 leading-relaxed';
+                statusBox.innerText = `Active (${cdLabel})${endHint}: Unknown words reappear after cooldown. Consecutive same-day Unknown reviews only update the latest timestamp in reviewHistory.`;
+            }
+        }
+
+        window.saveIntensiveSettings = async () => {
+            const chk = document.getElementById('settingIntensiveEnabled');
+            const sel = document.getElementById('settingIntensiveCooldown');
+            const dateInput = document.getElementById('settingIntensiveEndDate');
+            unknownIntensiveMode = normalizeIntensiveConfig({
+                enabled: chk ? chk.checked : false,
+                cooldownMinutes: sel ? Number(sel.value) : 0,
+                endDate: dateInput ? dateInput.value : ''
+            });
+            userSettings.unknownIntensiveMode = unknownIntensiveMode;
+            localStorage.setItem('vocabMasterSettings', JSON.stringify(userSettings));
+
+            updateIntensiveSettingsUI();
+            updateSessionAvailability();
+
+            if (db && isCloudConnected) {
+                try {
+                    await setDoc(getMetaDoc(), { unknownIntensiveMode }, { merge: true });
+                } catch (err) {
+                    console.error('Failed to sync intensive settings to cloud:', err);
+                }
+            }
+        };
+
+        window.clearIntensiveEndDate = () => {
+            const dateInput = document.getElementById('settingIntensiveEndDate');
+            if (dateInput) dateInput.value = '';
+            window.saveIntensiveSettings();
+        };
+
         window.showModal = (title, message) => {
             document.getElementById('modalTitle').innerText = title;
             document.getElementById('modalMessage').innerText = message;
-            document.getElementById('customModal').classList.remove('hidden');
+            const modal = document.getElementById('customModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
             setTimeout(() => document.getElementById('modalContent').classList.remove('scale-95'), 10);
         };
         
         window.closeModal = () => {
-            document.getElementById('customModal').classList.add('hidden');
+            const modal = document.getElementById('customModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
             document.getElementById('modalContent').classList.add('scale-95');
         };
 
+        window.openConnectionModal = () => {
+            const iconEl = document.getElementById('connModalIcon');
+            const titleEl = document.getElementById('connModalTitle');
+            const summaryEl = document.getElementById('connModalSummary');
+            const errBox = document.getElementById('connModalErrorBox');
+            const errCodeEl = document.getElementById('connModalErrorCode');
+            const errMsgEl = document.getElementById('connModalErrorMsg');
+
+            if (isCloudConnected) {
+                iconEl.className = 'fa-solid fa-circle-check text-emerald-500';
+                titleEl.innerText = userId ? 'Cloud Connected' : 'Cloud Connected (Guest)';
+            } else if (isLoadingData) {
+                iconEl.className = 'fa-solid fa-spinner fa-spin text-amber-500';
+                titleEl.innerText = 'Connecting...';
+            } else {
+                iconEl.className = 'fa-solid fa-plug-circle-exclamation text-rose-500';
+                titleEl.innerText = 'Connection Failed';
+            }
+
+            const authHtml = userId
+                ? `<span class="text-emerald-600 font-semibold">Anonymous (${escapeHtml(userId.slice(0, 8))}...)</span>`
+                : (lastAuthError
+                    ? `<span class="text-amber-700 font-semibold">Guest fallback (${escapeHtml(lastAuthError.code || 'skipped')})</span>`
+                    : `<span class="text-slate-500">Not signed in</span>`);
+
+            const fsHtml = isCloudConnected
+                ? `<span class="text-emerald-600 font-semibold">Connected (${escapeHtml(currentLibrary || 'No library')})</span>`
+                : (isLoadingData
+                    ? `<span class="text-amber-600 font-semibold">Connecting...</span>`
+                    : `<span class="text-rose-600 font-semibold">Disconnected</span>`);
+
+            summaryEl.innerHTML = `
+                <div><span class="font-semibold text-slate-600">Project:</span> <span class="font-mono">${escapeHtml(firebaseConfig.projectId)}</span></div>
+                <div><span class="font-semibold text-slate-600">Auth:</span> ${authHtml}</div>
+                <div><span class="font-semibold text-slate-600">Firestore:</span> ${fsHtml}</div>
+            `;
+
+            const activeErr = lastFirestoreError || lastAuthError;
+            if (activeErr && !isCloudConnected) {
+                errBox.classList.remove('hidden');
+                errCodeEl.innerText = `Code: ${activeErr.code || 'N/A'}`;
+                errMsgEl.innerText = activeErr.message || String(activeErr);
+            } else {
+                errBox.classList.add('hidden');
+            }
+
+            const modal = document.getElementById('connectionModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        };
+
+        window.closeConnectionModal = () => {
+            const modal = document.getElementById('connectionModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        };
+
+        window.retryConnection = () => {
+            window.closeConnectionModal();
+            initApp();
+        };
+
         window.switchView = (viewName) => {
-            document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden'));
-            document.getElementById(`view-${viewName}`).classList.remove('hidden');
+            const learnEl = document.getElementById('view-learn');
+            const settingsEl = document.getElementById('view-settings');
+
+            learnEl.classList.add('hidden');
+            learnEl.classList.remove('flex');
+            settingsEl.classList.add('hidden');
+
+            if (viewName === 'learn') {
+                learnEl.classList.remove('hidden');
+                learnEl.classList.add('flex');
+            } else if (viewName === 'settings') {
+                settingsEl.classList.remove('hidden');
+            }
             
             document.querySelectorAll('.nav-btn').forEach(el => {
                 el.classList.remove('text-indigo-600');
@@ -298,63 +621,162 @@
             document.getElementById(`nav-${viewName}`).classList.remove('text-slate-400');
         };
 
-        async function initApp() {
-            try {
-                app = initializeApp(firebaseConfig);
-                auth = getAuth(app);
-                db = getFirestore(app);
+        function updateConnectionStatus(state, customLabel) {
+            const statusEl = document.getElementById('connectionStatus');
+            const errBanner = document.getElementById('connectionErrorBanner');
+            const errText = document.getElementById('connectionErrorText');
 
-                await signInAnonymously(auth);
-                userId = auth.currentUser?.uid;
-
-                updateConnectionStatus(true);
-                loadSettingsFromLocal();
-                setupLibrariesMetaListener();
-            } catch (error) {
-                console.error(error);
-                updateConnectionStatus(false);
+            if (state === 'connecting') {
+                statusEl.className = 'text-[10px] bg-indigo-500 hover:opacity-90 px-2.5 py-1 rounded-full flex items-center gap-1.5 transition cursor-pointer';
+                statusEl.innerHTML = `<div class="w-1.5 h-1.5 bg-yellow-300 rounded-full animate-pulse"></div><span>${escapeHtml(customLabel || 'Connecting...')}</span>`;
+                if (errBanner) {
+                    errBanner.classList.add('hidden');
+                    errBanner.classList.remove('flex');
+                }
+            } else if (state === 'connected') {
+                statusEl.className = 'text-[10px] bg-slate-800 hover:opacity-90 px-2.5 py-1 rounded-full flex items-center gap-1.5 transition cursor-pointer';
+                statusEl.innerHTML = `<div class="w-1.5 h-1.5 bg-emerald-400 rounded-full"></div><span>${escapeHtml(customLabel || 'Connected')}</span>`;
+                if (errBanner) {
+                    errBanner.classList.add('hidden');
+                    errBanner.classList.remove('flex');
+                }
+            } else {
+                statusEl.className = 'text-[10px] bg-rose-600 hover:bg-rose-700 px-2.5 py-1 rounded-full flex items-center gap-1.5 transition cursor-pointer';
+                statusEl.innerHTML = `<div class="w-1.5 h-1.5 bg-white rounded-full"></div><span>${escapeHtml(customLabel || 'Offline · Retry')}</span>`;
+                if (errBanner) {
+                    errBanner.classList.remove('hidden');
+                    errBanner.classList.add('flex');
+                    if (errText) {
+                        const err = lastFirestoreError || lastAuthError;
+                        errText.innerText = err && err.code
+                            ? `Offline (${err.code})`
+                            : 'Unable to connect to database';
+                    }
+                }
             }
         }
 
-        function updateConnectionStatus(isConnected) {
-            const statusEl = document.getElementById('connectionStatus');
-            if (isConnected) {
-                statusEl.innerHTML = `<div class="w-1.5 h-1.5 bg-emerald-400 rounded-full"></div> Connected`;
-                statusEl.classList.replace('bg-indigo-500', 'bg-slate-800');
-            } else {
-                statusEl.innerHTML = `<div class="w-1.5 h-1.5 bg-rose-400 rounded-full"></div> Offline`;
-                statusEl.classList.replace('bg-indigo-500', 'bg-rose-600');
+        async function initApp() {
+            if (unsubscribeMetaSnapshot) {
+                unsubscribeMetaSnapshot();
+                unsubscribeMetaSnapshot = null;
+            }
+            if (unsubscribeSnapshot) {
+                unsubscribeSnapshot();
+                unsubscribeSnapshot = null;
+            }
+
+            isCloudConnected = false;
+            isLoadingData = true;
+            lastAuthError = null;
+            lastFirestoreError = null;
+            userId = null;
+
+            loadSettingsFromLocal();
+            updateConnectionStatus('connecting', 'Connecting...');
+            updateSessionAvailability();
+
+            // Step 1: Initialize Firebase SDK with auto-detected long polling for proxy/mobile reliability
+            try {
+                app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                try {
+                    db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+                } catch (_) {
+                    db = getFirestore(app);
+                }
+            } catch (initErr) {
+                console.error('Firebase init failed:', initErr);
+                lastFirestoreError = initErr;
+                isLoadingData = false;
+                updateConnectionStatus('offline', 'Offline · Retry');
+                updateSessionAvailability();
+                return;
+            }
+
+            // Step 2: Attempt anonymous auth in its own try/catch with timeout so auth failure never blocks Firestore
+            try {
+                const cred = await withTimeout(
+                    signInAnonymously(auth),
+                    8000,
+                    'Anonymous sign-in timed out after 8s.'
+                );
+                userId = cred.user?.uid || auth.currentUser?.uid || null;
+            } catch (authErr) {
+                console.warn('Anonymous auth failed, continuing in Guest mode:', authErr);
+                lastAuthError = authErr;
+                userId = null;
+            }
+
+            // Step 3: Verify actual Firestore connectivity with timeout before marking Connected
+            try {
+                await withTimeout(
+                    getDoc(getMetaDoc()),
+                    12000,
+                    'Firestore connection timed out (12s). Please check network/proxy access to firestore.googleapis.com.'
+                );
+                isCloudConnected = true;
+                updateConnectionStatus('connected', userId ? 'Connected' : 'Connected (Guest)');
+                setupLibrariesMetaListener();
+            } catch (fsErr) {
+                console.error('Firestore connectivity check failed:', fsErr);
+                isCloudConnected = false;
+                isLoadingData = false;
+                lastFirestoreError = fsErr;
+                updateConnectionStatus('offline', 'Offline · Retry');
+                updateSessionAvailability();
             }
         }
 
         function setupLibrariesMetaListener() {
+            if (unsubscribeMetaSnapshot) {
+                unsubscribeMetaSnapshot();
+                unsubscribeMetaSnapshot = null;
+            }
             const metaRef = getMetaDoc();
-            onSnapshot(metaRef, (docSnap) => {
-                if (docSnap.exists() && docSnap.data().libraries) {
+            unsubscribeMetaSnapshot = onSnapshot(metaRef, (docSnap) => {
+                isCloudConnected = true;
+                lastFirestoreError = null;
+                updateConnectionStatus('connected', userId ? 'Connected' : 'Connected (Guest)');
+
+                if (docSnap.exists() && docSnap.data().unknownIntensiveMode) {
+                    unknownIntensiveMode = normalizeIntensiveConfig(docSnap.data().unknownIntensiveMode);
+                } else {
+                    unknownIntensiveMode = { enabled: false, cooldownMinutes: 0, endDate: '' };
+                }
+                userSettings.unknownIntensiveMode = unknownIntensiveMode;
+                localStorage.setItem('vocabMasterSettings', JSON.stringify(userSettings));
+                updateIntensiveSettingsUI();
+
+                if (docSnap.exists() && Array.isArray(docSnap.data().libraries) && docSnap.data().libraries.length > 0) {
                     const cloudList = docSnap.data().libraries;
-                    if (Array.isArray(cloudList) && cloudList.length > 0) {
-                        availableLibraries = cloudList;
-                        
-                        if (!availableLibraries.includes(currentLibrary)) {
-                            currentLibrary = availableLibraries[0];
-                            userSettings.currentLibrary = currentLibrary;
-                            localStorage.setItem('vocabMasterSettings', JSON.stringify(userSettings));
-                            setupRealtimeListener();
-                        } else if (!unsubscribeSnapshot) {
-                            setupRealtimeListener();
-                        }
-                        updateLibrarySelectUI();
+                    availableLibraries = cloudList;
+                    
+                    if (!availableLibraries.includes(currentLibrary)) {
+                        currentLibrary = availableLibraries[0];
+                        userSettings.currentLibrary = currentLibrary;
+                        localStorage.setItem('vocabMasterSettings', JSON.stringify(userSettings));
+                        setupRealtimeListener();
+                    } else if (!unsubscribeSnapshot) {
+                        setupRealtimeListener();
                     } else {
-                        availableLibraries = [];
-                        updateLibrarySelectUI();
-                        resetDashboard();
+                        updateSessionAvailability();
                     }
+                    updateLibrarySelectUI();
                 } else {
                     availableLibraries = [];
+                    isLoadingData = false;
                     updateLibrarySelectUI();
                     resetDashboard();
                 }
-            }, (err) => console.log("Meta listener error:", err));
+            }, (err) => {
+                console.error("Meta listener error:", err);
+                isCloudConnected = false;
+                isLoadingData = false;
+                lastFirestoreError = err;
+                updateConnectionStatus('offline', 'Offline · Retry');
+                updateSessionAvailability();
+            });
         }
 
         function updateLibrarySelectUI() {
@@ -393,19 +815,38 @@
         }
 
         function setupRealtimeListener() {
-            if (!currentLibrary) return;
+            if (!currentLibrary) {
+                isLoadingData = false;
+                updateSessionAvailability();
+                return;
+            }
 
             if (unsubscribeSnapshot) {
                 unsubscribeSnapshot();
+                unsubscribeSnapshot = null;
             }
+
+            isLoadingData = true;
+            updateSessionAvailability();
 
             const wordsRef = getLibraryCollection(currentLibrary);
             
             unsubscribeSnapshot = onSnapshot(wordsRef, (snapshot) => {
+                isLoadingData = false;
+                isCloudConnected = true;
+                lastFirestoreError = null;
+                updateConnectionStatus('connected', userId ? 'Connected' : 'Connected (Guest)');
                 allWords = snapshot.docs.map(d => ({ ...d.data(), id: d.id }));
                 updateDashboardStats();
                 updateSessionAvailability();
-            }, (error) => console.error("Firestore Error:", error));
+            }, (error) => {
+                console.error("Firestore Error:", error);
+                isLoadingData = false;
+                isCloudConnected = false;
+                lastFirestoreError = error;
+                updateConnectionStatus('offline', 'Offline · Retry');
+                updateSessionAvailability();
+            });
         }
 
         function updateDashboardStats() {
@@ -416,13 +857,20 @@
 
         function getDueReviewWords() {
             const now = new Date();
+            const intensiveActive = isIntensiveModeActive(now);
+            const cooldownMs = Math.max(0, Number(unknownIntensiveMode.cooldownMinutes) || 0) * 60 * 1000;
+
             return allWords.filter(w => {
                 if (!w.lastReviewedAt) return false;
                 
                 const lastRev = new Date(w.lastReviewedAt);
+                if (isNaN(lastRev.getTime())) return false;
                 const knownCount = w.knownCount !== undefined ? w.knownCount : (w.status === 'known' ? 1 : 0);
 
                 if (w.status === 'unknown') {
+                    if (intensiveActive) {
+                        return now.getTime() >= lastRev.getTime() + cooldownMs;
+                    }
                     const midnightAfter = new Date(lastRev.getFullYear(), lastRev.getMonth(), lastRev.getDate() + 1);
                     return now >= midnightAfter;
                 } else if (w.status === 'known') {
@@ -439,11 +887,34 @@
         }
 
         function updateSessionAvailability() {
+            const now = new Date();
+            const btnNew = document.getElementById('btnStartNew');
+            const btnReview = document.getElementById('btnStartReview');
+            const dueLabel = document.getElementById('reviewDueLabel');
+            const badge = document.getElementById('intensiveModeBadge');
+            const badgeText = document.getElementById('intensiveModeBadgeText');
+
+            if (isLoadingData) {
+                btnNew.disabled = true;
+                btnNew.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Loading...`;
+                btnReview.disabled = true;
+                btnReview.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Loading...`;
+                return;
+            }
+
+            if (!isCloudConnected) {
+                btnNew.disabled = true;
+                btnNew.innerHTML = `<i class="fa-solid fa-wifi"></i> Offline`;
+                btnReview.disabled = true;
+                btnReview.innerHTML = `<i class="fa-solid fa-wifi"></i> Offline`;
+                return;
+            }
+
             const newWords = allWords.filter(w => !w.lastReviewedAt);
             const reviewWords = getDueReviewWords();
+            const intensiveActive = isIntensiveModeActive(now);
             
             document.getElementById('newWordsText').innerText = newWords.length;
-            const btnNew = document.getElementById('btnStartNew');
             if (newWords.length === 0 || !currentLibrary) {
                 btnNew.disabled = true;
                 btnNew.innerHTML = `<i class="fa-solid fa-check"></i> All Caught Up`;
@@ -453,7 +924,23 @@
             }
 
             document.getElementById('reviewWordsText').innerText = reviewWords.length;
-            const btnReview = document.getElementById('btnStartReview');
+            if (intensiveActive) {
+                if (dueLabel) dueLabel.innerText = 'ready now';
+                if (badge && badgeText) {
+                    const cdText = formatCooldownLabel(unknownIntensiveMode.cooldownMinutes);
+                    const endPart = unknownIntensiveMode.endDate ? ` · ~${unknownIntensiveMode.endDate.slice(5)}` : '';
+                    badgeText.innerText = `Intensive · ${cdText}${endPart}`;
+                    badge.classList.remove('hidden');
+                    badge.classList.add('inline-flex');
+                }
+            } else {
+                if (dueLabel) dueLabel.innerText = 'due today';
+                if (badge) {
+                    badge.classList.add('hidden');
+                    badge.classList.remove('inline-flex');
+                }
+            }
+
             if (reviewWords.length === 0 || !currentLibrary) {
                 btnReview.disabled = true;
                 btnReview.innerHTML = `<i class="fa-solid fa-check"></i> All Reviewed`;
@@ -471,19 +958,23 @@
                 status: w.status,
                 knownCount: w.knownCount,
                 lastReviewedAt: w.lastReviewedAt,
-                reviewHistory: w.reviewHistory || []
+                reviewHistory: Array.isArray(w.reviewHistory) ? w.reviewHistory.map(e => ({ ...e })) : []
             }));
 
             currentCardIndex = 0;
             document.getElementById('sessionSetup').classList.add('hidden');
-            document.getElementById('sessionComplete').classList.add('hidden');
-            document.getElementById('flashcardArea').classList.remove('hidden');
-            document.getElementById('flashcardArea').classList.add('flex');
+            const completeEl = document.getElementById('sessionComplete');
+            completeEl.classList.add('hidden');
+            completeEl.classList.remove('flex');
+            const flashEl = document.getElementById('flashcardArea');
+            flashEl.classList.remove('hidden');
+            flashEl.classList.add('flex');
             
             renderCurrentCard();
         }
 
         window.startNewSession = () => {
+            if (isLoadingData || !isCloudConnected) return;
             let newWords = allWords.filter(w => !w.lastReviewedAt);
             newWords.sort((a, b) => {
                 const tA = a.importedAt ? new Date(a.importedAt).getTime() : 0;
@@ -496,6 +987,7 @@
         };
 
         window.startReviewSession = () => {
+            if (isLoadingData || !isCloudConnected) return;
             let dueWords = getDueReviewWords();
             
             dueWords.forEach(w => {
@@ -514,19 +1006,23 @@
 
             sessionWords = dueWords.slice(0, 100);
             launchSession();
-        }
+        };
 
         window.abortAndResetSession = () => {
             if (currentCardIndex === 0) {
                 resetSessionUI();
                 return;
             }
-            document.getElementById('quitModal').classList.remove('hidden');
+            const modal = document.getElementById('quitModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
             setTimeout(() => document.getElementById('quitModalContent').classList.remove('scale-95'), 10);
         };
 
         window.closeQuitModal = () => {
-            document.getElementById('quitModal').classList.add('hidden');
+            const modal = document.getElementById('quitModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
             document.getElementById('quitModalContent').classList.add('scale-95');
         };
 
@@ -590,16 +1086,20 @@
             document.getElementById('actionButtons').classList.add('opacity-50', 'pointer-events-none');
             
             const wordRef = getWordDoc(currentLibrary, currentWord.id);
-            const nowIso = new Date().toISOString();
+            const nowDate = new Date();
+            const nowIso = nowDate.toISOString();
+            const updatedReviewHistory = buildUpdatedReviewHistory(currentWord.reviewHistory, nowDate, newStatus);
+
+            currentWord.status = newStatus;
+            currentWord.knownCount = newKnownCount;
+            currentWord.lastReviewedAt = nowIso;
+            currentWord.reviewHistory = updatedReviewHistory;
 
             updateDoc(wordRef, {
                 status: newStatus,
                 knownCount: newKnownCount,
                 lastReviewedAt: nowIso,
-                reviewHistory: arrayUnion({
-                    timestamp: nowIso,
-                    status: newStatus
-                })
+                reviewHistory: updatedReviewHistory
             }).catch(e => console.error("Update failed", e)); 
 
             currentCardIndex++;
@@ -671,18 +1171,25 @@
         }
 
         function endSession() {
-            document.getElementById('flashcardArea').classList.add('hidden');
-            document.getElementById('flashcardArea').classList.remove('flex');
-            document.getElementById('sessionComplete').classList.remove('hidden');
+            const flashEl = document.getElementById('flashcardArea');
+            flashEl.classList.add('hidden');
+            flashEl.classList.remove('flex');
+            const completeEl = document.getElementById('sessionComplete');
+            completeEl.classList.remove('hidden');
+            completeEl.classList.add('flex');
             document.getElementById('progressBar').style.width = `100%`;
             updateSessionAvailability();
         }
 
         window.resetSessionUI = () => {
-            document.getElementById('flashcardArea').classList.add('hidden');
-            document.getElementById('flashcardArea').classList.remove('flex');
-            document.getElementById('sessionComplete').classList.add('hidden');
+            const flashEl = document.getElementById('flashcardArea');
+            flashEl.classList.add('hidden');
+            flashEl.classList.remove('flex');
+            const completeEl = document.getElementById('sessionComplete');
+            completeEl.classList.add('hidden');
+            completeEl.classList.remove('flex');
             document.getElementById('sessionSetup').classList.remove('hidden');
+            updateSessionAvailability();
         };
 
         window.changeLibrary = () => {
@@ -695,14 +1202,35 @@
         function loadSettingsFromLocal() {
             const saved = localStorage.getItem('vocabMasterSettings');
             if (saved) {
-                userSettings = JSON.parse(saved);
-                currentLibrary = userSettings.currentLibrary || '';
+                try {
+                    userSettings = JSON.parse(saved);
+                    currentLibrary = userSettings.currentLibrary || '';
+                    if (userSettings.unknownIntensiveMode) {
+                        unknownIntensiveMode = normalizeIntensiveConfig(userSettings.unknownIntensiveMode);
+                    }
+                } catch (_) {}
             }
+            updateIntensiveSettingsUI();
         }
 
-        switchView('learn');
-        initApp();
+        // Periodically refresh dashboard due counts when cooldown timers elapse
+        setInterval(() => {
+            const setupEl = document.getElementById('sessionSetup');
+            if (setupEl && !setupEl.classList.contains('hidden')) {
+                updateSessionAvailability();
+            }
+        }, 30000);
 
+        function bootApp() {
+            switchView('learn');
+            initApp();
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', bootApp);
+        } else {
+            bootApp();
+        }
     </script>
 </body>
 </html>
