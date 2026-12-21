@@ -6,6 +6,7 @@
     <title>VocabMaster</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link rel="preconnect" href="https://texttospeech.googleapis.com" crossorigin>
     <style>
         body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background-color: #f3f4f6; }
         .perspective { perspective: 1000px; -webkit-perspective: 1000px; }
@@ -16,6 +17,20 @@
         .card-transition { transition: transform 0.6s cubic-bezier(0.4, 0.2, 0.2, 1); }
         /* Hide scrollbar for a cleaner mobile app feel */
         ::-webkit-scrollbar { display: none; }
+
+        .tts-btn.tts-playing {
+            background-color: #4F46E5 !important;
+            color: #FFFFFF !important;
+            border-color: #4F46E5 !important;
+            box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.2);
+        }
+        .tts-btn.tts-playing i {
+            animation: ttsPulse 0.9s ease-in-out infinite;
+        }
+        @keyframes ttsPulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.18); opacity: 0.78; }
+        }
     </style>
 </head>
 <body class="text-slate-800 h-[100dvh] w-full flex flex-col overflow-hidden m-0 p-0 fixed inset-0">
@@ -107,6 +122,12 @@
                             <div id="cardFront" class="absolute w-full h-full bg-white rounded-3xl backface-hidden rotate-y-0 flex flex-col items-center justify-center p-6 border-2 border-slate-100">
                                 <span class="text-sm text-slate-400 absolute top-4 font-medium"><i class="fa-regular fa-hand-pointer mr-1"></i> Tap to flip</span>
                                 <h3 id="cardWord" class="text-5xl font-black text-slate-800 text-center break-words">Word</h3>
+                                <div id="cardPronunciationRowFront" class="mt-3 flex items-center justify-center gap-2">
+                                    <span id="cardPronunciationFront" class="hidden text-base font-mono text-slate-500 bg-slate-100 px-3 py-1 rounded-full"></span>
+                                    <button type="button" id="btnSpeakWordFront" onclick="speakCurrentWord(this, event)" class="tts-btn inline-flex items-center justify-center w-9 h-9 text-indigo-600 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/80 rounded-full transition active:scale-95" title="播放单词发音" aria-label="播放单词发音">
+                                        <i class="fa-solid fa-volume-high text-sm"></i>
+                                    </button>
+                                </div>
                             </div>
                             <!-- Back (Multi-Sense Layout) -->
                             <div id="cardBack" class="absolute w-full h-full bg-indigo-50 rounded-3xl backface-hidden rotate-y-180 pointer-events-none flex flex-col p-5 border-2 border-indigo-100 overflow-hidden">
@@ -115,7 +136,11 @@
                                         <i class="fa-solid fa-repeat text-[10px]"></i> Tap to flip
                                     </span>
                                     <h3 id="cardWordBack" class="text-2xl sm:text-3xl font-black text-indigo-900 text-center break-words">Word</h3>
-                                    <div class="flex items-center justify-center gap-2 mt-1">
+                                    <div class="flex items-center justify-center flex-wrap gap-2 mt-1.5">
+                                        <span id="cardPronunciationBack" class="hidden text-xs font-mono text-indigo-700 bg-white/80 border border-indigo-200/80 px-2.5 py-0.5 rounded-full"></span>
+                                        <button type="button" id="btnSpeakWordBack" onclick="speakCurrentWord(this, event)" class="tts-btn inline-flex items-center justify-center w-7 h-7 text-indigo-600 bg-white hover:bg-indigo-100 border border-indigo-200 rounded-full transition active:scale-95" title="播放单词发音" aria-label="播放单词发音">
+                                            <i class="fa-solid fa-volume-high text-xs"></i>
+                                        </button>
                                         <span id="cardPos" class="text-xs font-bold text-indigo-500 italic tracking-wide"></span>
                                         <span id="cardSenseCount" class="hidden text-[10px] font-bold bg-indigo-100 text-indigo-600 px-2 py-0.5 rounded-full"></span>
                                     </div>
@@ -349,6 +374,7 @@
         const getLibraryCollection = (lib) => collection(db, 'artifacts', appId, 'public', 'data', lib);
         const getWordDoc = (lib, docId) => doc(db, 'artifacts', appId, 'public', 'data', lib, docId);
         const getMetaDoc = () => doc(db, 'artifacts', appId, 'public', 'data', 'meta_config', 'settings');
+        const getAudioCacheDoc = (cacheKey) => doc(db, 'artifacts', appId, 'public', 'data', 'audio_cache', cacheKey);
 
         function escapeHtml(str) {
             return String(str ?? '')
@@ -680,6 +706,7 @@
             userId = null;
 
             loadSettingsFromLocal();
+            loadGoogleTtsConfigLocal();
             updateConnectionStatus('connecting', 'Connecting...');
             updateSessionAvailability();
 
@@ -750,6 +777,11 @@
                     unknownIntensiveMode = normalizeIntensiveConfig(docSnap.data().unknownIntensiveMode);
                 } else {
                     unknownIntensiveMode = { enabled: false, cooldownMinutes: 0, endDate: '' };
+                }
+                if (docSnap.exists() && docSnap.data().googleTtsConfig) {
+                    googleTtsConfig = normalizeGoogleTtsConfig(docSnap.data().googleTtsConfig);
+                    IDX_AUDIO_MISS_SET.clear();
+                    saveGoogleTtsConfigLocal();
                 }
                 userSettings.unknownIntensiveMode = unknownIntensiveMode;
                 localStorage.setItem('vocabMasterSettings', JSON.stringify(userSettings));
@@ -1052,6 +1084,7 @@
         };
 
         window.abortAndResetSession = () => {
+            stopSpeech();
             if (currentCardIndex === 0) {
                 resetSessionUI();
                 return;
@@ -1095,11 +1128,420 @@
             resetSessionUI();
         };
 
+        // =====================================================================
+        // Speech Synthesis (Pronunciation / Definition / Example Independent TTS)
+        // =====================================================================
+        let activeTtsButton = null;
+        let activeTtsText = '';
+        let activeTtsAudio = null;
+        let activeTtsAudioUrl = null;
+        let idxTtsToken = 0;
+        const IDX_AUDIO_MEM = new Map();
+        const IDX_AUDIO_MAX_MEM = 300;
+        const IDX_AUDIO_MISS_SET = new Set();
+        const IDX_LOOKUP_INFLIGHT = new Map();
+        const IDX_SYNTH_INFLIGHT = new Map();
+        const IDX_AUDIO_LS_PREFIX = 'vocab_tts_cache_';
+
+        let googleTtsConfig = {
+            apiKey: '',
+            modelTier: 'chirp3_hd',
+            speakingRate: 1.08,
+            voiceName: 'en-US-Chirp3-HD-Aoede',
+            regenerateOnConfigChange: false
+        };
+
+        function normalizeGoogleTtsConfig(raw) {
+            const src = (raw && typeof raw === 'object') ? raw : {};
+            const rateNum = Number(src.speakingRate);
+            return {
+                apiKey: typeof src.apiKey === 'string' ? src.apiKey.trim() : '',
+                modelTier: typeof src.modelTier === 'string' ? src.modelTier : 'chirp3_hd',
+                speakingRate: (!isNaN(rateNum) && rateNum >= 0.5 && rateNum <= 2.0) ? rateNum : 1.08,
+                voiceName: (typeof src.voiceName === 'string' && src.voiceName.trim()) ? src.voiceName.trim() : 'en-US-Chirp3-HD-Aoede',
+                regenerateOnConfigChange: Boolean(src.regenerateOnConfigChange)
+            };
+        }
+
+        function loadGoogleTtsConfigLocal() {
+            try {
+                const raw = JSON.parse(localStorage.getItem('vocab_google_tts_config') || 'null');
+                if (raw) googleTtsConfig = normalizeGoogleTtsConfig(raw);
+            } catch (_) {}
+        }
+
+        function saveGoogleTtsConfigLocal() {
+            try {
+                localStorage.setItem('vocab_google_tts_config', JSON.stringify(googleTtsConfig));
+            } catch (_) {}
+        }
+
+        function hashTtsTextIdx(text) {
+            const str = String(text || '').trim();
+            let h1 = 0x811c9dc5;
+            let h2 = 0x01000193;
+            for (let i = 0; i < str.length; i++) {
+                const c = str.charCodeAt(i);
+                h1 ^= c;
+                h1 = Math.imul(h1, 0x01000193);
+                h2 ^= (c + (i & 31));
+                h2 = Math.imul(h2, 0x85ebca6b);
+            }
+            return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}_${str.length}`;
+        }
+
+        function buildSharedAudioCacheKeyIdx(text) {
+            return `en-US__shared__${hashTtsTextIdx(text)}`.replace(/[^a-zA-Z0-9_.-]/g, '_');
+        }
+
+        function buildLegacyAudioCacheKeyIdx(text, cfg) {
+            const c = cfg || googleTtsConfig;
+            const voice = String((c && c.voiceName) || 'en-US-Chirp3-HD-Aoede').trim();
+            const rate = Number((c && c.speakingRate) ?? 1.08).toFixed(2);
+            return `en-US__${voice}__r${rate}__${hashTtsTextIdx(text)}`.replace(/[^a-zA-Z0-9_.-]/g, '_');
+        }
+
+        function isCacheRecordMatchingConfigIdx(rec, cfg) {
+            if (!rec || !rec.audioContent) return false;
+            const targetVoice = String((cfg && cfg.voiceName) || 'en-US-Chirp3-HD-Aoede').trim();
+            const targetRate = Number((cfg && cfg.speakingRate) ?? 1.08);
+            const recVoice = String(rec.voiceName || '').trim();
+            const recRate = Number(rec.speakingRate);
+            return recVoice === targetVoice && !isNaN(recRate) && Math.abs(recRate - targetRate) < 0.001;
+        }
+
+        function base64ToBlobUrlIdx(base64Str) {
+            const binary = atob(base64Str);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+            return URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' }));
+        }
+
+        function putAudioCacheMemIdx(cacheKey, record) {
+            IDX_AUDIO_MISS_SET.delete(cacheKey);
+            if (IDX_AUDIO_MEM.has(cacheKey)) {
+                IDX_AUDIO_MEM.delete(cacheKey);
+            }
+            IDX_AUDIO_MEM.set(cacheKey, {
+                audioContent: record.audioContent,
+                voiceName: record.voiceName || '',
+                speakingRate: Number(record.speakingRate) || 1.08
+            });
+            if (IDX_AUDIO_MEM.size > IDX_AUDIO_MAX_MEM) {
+                const firstKey = IDX_AUDIO_MEM.keys().next().value;
+                IDX_AUDIO_MEM.delete(firstKey);
+            }
+        }
+
+        function readCachedAudioLocalIdx(cacheKey) {
+            if (IDX_AUDIO_MEM.has(cacheKey)) return { ...IDX_AUDIO_MEM.get(cacheKey) };
+            try {
+                const raw = localStorage.getItem(IDX_AUDIO_LS_PREFIX + cacheKey);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && parsed.audioContent) {
+                        const rec = {
+                            audioContent: parsed.audioContent,
+                            voiceName: parsed.voiceName || '',
+                            speakingRate: Number(parsed.speakingRate) || 1.08
+                        };
+                        putAudioCacheMemIdx(cacheKey, rec);
+                        return rec;
+                    }
+                }
+            } catch (_) {}
+            return null;
+        }
+
+        function writeCachedAudioLocalIdx(cacheKey, audioContent, meta) {
+            const rec = {
+                audioContent,
+                voiceName: meta.voiceName || '',
+                speakingRate: Number(meta.speakingRate) || 1.08
+            };
+            putAudioCacheMemIdx(cacheKey, rec);
+            try {
+                localStorage.setItem(IDX_AUDIO_LS_PREFIX + cacheKey, JSON.stringify({
+                    ...rec,
+                    updatedAt: new Date().toISOString()
+                }));
+            } catch (_) {}
+        }
+
+        async function readCachedAudioRecordIdx(cacheKey) {
+            const localHit = readCachedAudioLocalIdx(cacheKey);
+            if (localHit) return localHit;
+            if (IDX_AUDIO_MISS_SET.has(cacheKey)) return null;
+
+            if (db && isCloudConnected) {
+                if (IDX_LOOKUP_INFLIGHT.has(cacheKey)) {
+                    return IDX_LOOKUP_INFLIGHT.get(cacheKey);
+                }
+                const p = (async () => {
+                    try {
+                        const snap = await getDoc(getAudioCacheDoc(cacheKey));
+                        if (snap.exists() && snap.data()?.audioContent) {
+                            const data = snap.data();
+                            const rec = {
+                                audioContent: data.audioContent,
+                                voiceName: data.voiceName || '',
+                                speakingRate: Number(data.speakingRate) || 1.08
+                            };
+                            writeCachedAudioLocalIdx(cacheKey, rec.audioContent, rec);
+                            return rec;
+                        }
+                        IDX_AUDIO_MISS_SET.add(cacheKey);
+                    } catch (_) {}
+                    finally {
+                        IDX_LOOKUP_INFLIGHT.delete(cacheKey);
+                    }
+                    return null;
+                })();
+                IDX_LOOKUP_INFLIGHT.set(cacheKey, p);
+                return p;
+            }
+            return null;
+        }
+
+        function writeCachedAudioAsyncIdx(cacheKey, audioContent, cfg = googleTtsConfig) {
+            const meta = {
+                languageCode: 'en-US',
+                voiceName: (cfg && cfg.voiceName) || 'en-US-Chirp3-HD-Aoede',
+                speakingRate: Number((cfg && cfg.speakingRate) ?? 1.08)
+            };
+            // Save locally immediately; sync to Firestore in background without blocking playback
+            writeCachedAudioLocalIdx(cacheKey, audioContent, meta);
+            if (db && isCloudConnected) {
+                setDoc(getAudioCacheDoc(cacheKey), {
+                    ...meta,
+                    audioContent,
+                    updatedAt: new Date().toISOString()
+                }, { merge: true }).catch(() => {});
+            }
+        }
+
+        async function lookupUnifiedAudioCacheIdx(cleanText, cfg) {
+            const sharedKey = buildSharedAudioCacheKeyIdx(cleanText);
+            const localShared = readCachedAudioLocalIdx(sharedKey);
+            if (localShared) return localShared;
+
+            const legacyKey = buildLegacyAudioCacheKeyIdx(cleanText, cfg);
+            const keys = legacyKey !== sharedKey ? [sharedKey, legacyKey] : [sharedKey];
+            const results = await Promise.all(keys.map(k => readCachedAudioRecordIdx(k)));
+            if (results[0]) return results[0];
+            if (results[1] && results[1].audioContent) {
+                writeCachedAudioAsyncIdx(sharedKey, results[1].audioContent, {
+                    voiceName: results[1].voiceName || cfg.voiceName,
+                    speakingRate: results[1].speakingRate ?? cfg.speakingRate
+                });
+                return results[1];
+            }
+            return null;
+        }
+
+        function prewarmCardAudioCache(wordObj) {
+            if (!wordObj || !isCloudConnected) return;
+            const texts = [];
+            if (wordObj.word && String(wordObj.word).trim()) texts.push(String(wordObj.word).trim());
+            const senses = getWordSenses(wordObj);
+            senses.forEach(s => {
+                if (s.meaning) texts.push(s.meaning);
+                if (s.example) texts.push(s.example);
+            });
+            // Background cache-only pre-warm (0 TTS API calls)
+            texts.forEach(t => {
+                lookupUnifiedAudioCacheIdx(t, googleTtsConfig).catch(() => {});
+            });
+        }
+
+        function getWordPronunciation(wordObj) {
+            if (!wordObj || typeof wordObj !== 'object') return '';
+            const raw = wordObj.pronunciation ?? wordObj.Pronunciation ?? wordObj.phonetic ?? wordObj.ipa ?? '';
+            return String(raw || '').trim();
+        }
+
+        function pickEnglishVoice() {
+            if (!('speechSynthesis' in window)) return null;
+            const voices = window.speechSynthesis.getVoices() || [];
+            if (voices.length === 0) return null;
+            const preferred = [
+                v => /en[-_]US/i.test(v.lang) && /natural|google|samantha|aria|jenny/i.test(v.name),
+                v => /en[-_]US/i.test(v.lang),
+                v => /^en/i.test(v.lang)
+            ];
+            for (const test of preferred) {
+                const hit = voices.find(test);
+                if (hit) return hit;
+            }
+            return voices[0];
+        }
+
+        function stopSpeech() {
+            idxTtsToken++;
+            if (activeTtsAudio) {
+                try { activeTtsAudio.pause(); activeTtsAudio.currentTime = 0; } catch (_) {}
+                activeTtsAudio = null;
+            }
+            if (activeTtsAudioUrl) {
+                try { URL.revokeObjectURL(activeTtsAudioUrl); } catch (_) {}
+                activeTtsAudioUrl = null;
+            }
+            if ('speechSynthesis' in window) {
+                try { window.speechSynthesis.cancel(); } catch (_) {}
+            }
+            if (activeTtsButton) {
+                activeTtsButton.classList.remove('tts-playing');
+                activeTtsButton = null;
+            }
+            activeTtsText = '';
+        }
+
+        function playLocalSpeechIdx(cleanText, btnEl, token) {
+            if (!('speechSynthesis' in window)) {
+                if (idxTtsToken === token && activeTtsButton === btnEl) {
+                    if (activeTtsButton) activeTtsButton.classList.remove('tts-playing');
+                    activeTtsButton = null;
+                    activeTtsText = '';
+                }
+                alert('当前浏览器不支持语音合成 (SpeechSynthesis)。');
+                return;
+            }
+            const utter = new SpeechSynthesisUtterance(cleanText);
+            utter.lang = 'en-US';
+            utter.rate = Number(googleTtsConfig.speakingRate) || 0.95;
+            const voice = pickEnglishVoice();
+            if (voice) utter.voice = voice;
+
+            activeTtsButton = btnEl || null;
+            activeTtsText = cleanText;
+            if (activeTtsButton) activeTtsButton.classList.add('tts-playing');
+
+            const cleanup = () => {
+                if (idxTtsToken === token && activeTtsButton === btnEl) {
+                    if (activeTtsButton) activeTtsButton.classList.remove('tts-playing');
+                    activeTtsButton = null;
+                    activeTtsText = '';
+                }
+            };
+            utter.onend = cleanup;
+            utter.onerror = cleanup;
+            window.speechSynthesis.speak(utter);
+        }
+
+        window.speakText = (text, btnEl, evt) => {
+            if (evt) evt.stopPropagation();
+            const cleanText = String(text || '').trim();
+            if (!cleanText) return;
+
+            // Clicking the same active button cancels pending fetch/synthesis or stops playback
+            if (btnEl && activeTtsButton === btnEl) {
+                stopSpeech();
+                return;
+            }
+
+            stopSpeech();
+            const token = ++idxTtsToken;
+            activeTtsButton = btnEl || null;
+            activeTtsText = cleanText;
+            if (activeTtsButton) activeTtsButton.classList.add('tts-playing');
+
+            const cfg = googleTtsConfig;
+            const sharedKey = buildSharedAudioCacheKeyIdx(cleanText);
+
+            lookupUnifiedAudioCacheIdx(cleanText, cfg)
+                .then(async (cachedRec) => {
+                    if (idxTtsToken !== token) return null;
+
+                    const shouldRegenerate = Boolean(cfg && cfg.regenerateOnConfigChange);
+                    if (cachedRec && cachedRec.audioContent) {
+                        if (!shouldRegenerate || isCacheRecordMatchingConfigIdx(cachedRec, cfg) || !cfg.apiKey) {
+                            return cachedRec.audioContent;
+                        }
+                    }
+
+                    if (!cfg.apiKey) return null;
+                    const dedupKey = `${cfg.voiceName || ''}|${Number(cfg.speakingRate) || 1.08}|${cleanText}`;
+                    let synthPromise = IDX_SYNTH_INFLIGHT.get(dedupKey);
+                    if (!synthPromise) {
+                        synthPromise = (async () => {
+                            const resp = await fetch(`https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(cfg.apiKey)}`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    input: { text: cleanText },
+                                    voice: { languageCode: 'en-US', name: cfg.voiceName || 'en-US-Chirp3-HD-Aoede' },
+                                    audioConfig: { audioEncoding: 'MP3', speakingRate: Number(cfg.speakingRate) || 1.08 }
+                                })
+                            });
+                            const data = await resp.json();
+                            if (!resp.ok || !data.audioContent) throw new Error(data?.error?.message || 'TTS error');
+                            writeCachedAudioAsyncIdx(sharedKey, data.audioContent, cfg);
+                            return data.audioContent;
+                        })().finally(() => {
+                            IDX_SYNTH_INFLIGHT.delete(dedupKey);
+                        });
+                        IDX_SYNTH_INFLIGHT.set(dedupKey, synthPromise);
+                    }
+                    return await synthPromise;
+                })
+                .then((b64) => {
+                    if (idxTtsToken !== token) return;
+                    if (!b64) {
+                        playLocalSpeechIdx(cleanText, btnEl, token);
+                        return;
+                    }
+                    const url = base64ToBlobUrlIdx(b64);
+                    const audio = new Audio(url);
+                    activeTtsAudio = audio;
+                    activeTtsAudioUrl = url;
+                    const cleanup = () => {
+                        if (idxTtsToken !== token) return;
+                        if (btnEl) btnEl.classList.remove('tts-playing');
+                        if (activeTtsAudioUrl === url) {
+                            URL.revokeObjectURL(url);
+                            activeTtsAudioUrl = null;
+                        }
+                        activeTtsAudio = null;
+                        activeTtsButton = null;
+                        activeTtsText = '';
+                    };
+                    audio.onended = cleanup;
+                    audio.onerror = cleanup;
+                    return audio.play();
+                })
+                .catch(() => {
+                    if (idxTtsToken !== token) return;
+                    if (activeTtsAudioUrl) {
+                        try { URL.revokeObjectURL(activeTtsAudioUrl); } catch (_) {}
+                        activeTtsAudioUrl = null;
+                    }
+                    activeTtsAudio = null;
+                    playLocalSpeechIdx(cleanText, btnEl, token);
+                });
+        };
+
+        window.speakCurrentWord = (btnEl, evt) => {
+            const wordObj = sessionWords[currentCardIndex];
+            if (!wordObj || !wordObj.word) return;
+            window.speakText(wordObj.word, btnEl, evt);
+        };
+
+        window.speakCurrentSensePart = (senseIdx, part, btnEl, evt) => {
+            const wordObj = sessionWords[currentCardIndex];
+            if (!wordObj) return;
+            const senses = getWordSenses(wordObj);
+            const s = senses[senseIdx];
+            if (!s) return;
+            const text = part === 'example' ? s.example : s.meaning;
+            if (text) window.speakText(text, btnEl, evt);
+        };
+
         window.flipCard = () => {
             if (isCardTransitioning) return;
             const cardInner = document.getElementById('cardInner');
             if (!cardInner) return;
 
+            stopSpeech();
             isFlipped = !isFlipped;
             cardInner.classList.toggle('rotate-y-180', isFlipped);
             syncCardFaceInteractivity();
@@ -1115,6 +1557,7 @@
             const sessionWord = sessionWords[currentCardIndex];
             if (!sessionWord) return;
 
+            stopSpeech();
             isCardTransitioning = true;
             const currentWord = allWords.find(w => w.id === sessionWord.id) || sessionWord;
             
@@ -1174,12 +1617,28 @@
         };
 
         function renderCurrentCard() {
+            stopSpeech();
             const wordObj = sessionWords[currentCardIndex];
             const senses = getWordSenses(wordObj);
+            const pron = getWordPronunciation(wordObj);
 
             document.getElementById('cardWord').innerText = wordObj.word || '';
             document.getElementById('cardWordBack').innerText = wordObj.word || '';
             document.getElementById('cardPos').innerText = wordObj.pos ? `[${wordObj.pos}]` : '';
+
+            const pronFrontEl = document.getElementById('cardPronunciationFront');
+            const pronBackEl = document.getElementById('cardPronunciationBack');
+            if (pron) {
+                pronFrontEl.innerText = pron;
+                pronFrontEl.classList.remove('hidden');
+                pronBackEl.innerText = pron;
+                pronBackEl.classList.remove('hidden');
+            } else {
+                pronFrontEl.innerText = '';
+                pronFrontEl.classList.add('hidden');
+                pronBackEl.innerText = '';
+                pronBackEl.classList.add('hidden');
+            }
 
             const senseCountEl = document.getElementById('cardSenseCount');
             if (senses.length > 1) {
@@ -1202,13 +1661,25 @@
                         <div class="flex items-start gap-2.5">
                             <span class="w-5 h-5 rounded-full bg-indigo-100 text-indigo-700 text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">${idx + 1}</span>
                             <div class="flex-1 min-w-0">
-                                <p class="text-[15px] text-slate-800 font-semibold leading-snug break-words">
-                                    ${s.pos ? `<span class="italic text-indigo-500 text-xs mr-1.5">[${escapeHtml(s.pos)}]</span>` : ''}${s.meaning ? escapeHtml(s.meaning) : '<span class="text-slate-400 italic font-normal">(No meaning)</span>'}
-                                </p>
+                                <div class="flex items-start justify-between gap-2">
+                                    <p class="text-[15px] text-slate-800 font-semibold leading-snug break-words flex-1">
+                                        ${s.pos ? `<span class="italic text-indigo-500 text-xs mr-1.5">[${escapeHtml(s.pos)}]</span>` : ''}${s.meaning ? escapeHtml(s.meaning) : '<span class="text-slate-400 italic font-normal">(No meaning)</span>'}
+                                    </p>
+                                    ${s.meaning ? `
+                                        <button type="button" onclick="speakCurrentSensePart(${idx}, 'meaning', this, event)" class="tts-btn shrink-0 w-7 h-7 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-600 border border-indigo-200/80 flex items-center justify-center transition active:scale-95" title="播放释义语音 (Definition)">
+                                            <i class="fa-solid fa-volume-high text-[11px]"></i>
+                                        </button>
+                                    ` : ''}
+                                </div>
                                 ${s.example ? `
-                                    <div class="mt-2 pt-2 border-t border-indigo-100/80 flex items-start gap-1.5">
-                                        <i class="fa-solid fa-quote-left text-[10px] text-indigo-300 mt-1 shrink-0"></i>
-                                        <p class="text-xs text-slate-600 italic leading-relaxed break-words">${escapeHtml(s.example)}</p>
+                                    <div class="mt-2 pt-2 border-t border-indigo-100/80 flex items-start justify-between gap-2">
+                                        <div class="flex items-start gap-1.5 flex-1 min-w-0">
+                                            <i class="fa-solid fa-quote-left text-[10px] text-indigo-300 mt-1 shrink-0"></i>
+                                            <p class="text-xs text-slate-600 italic leading-relaxed break-words">${escapeHtml(s.example)}</p>
+                                        </div>
+                                        <button type="button" onclick="speakCurrentSensePart(${idx}, 'example', this, event)" class="tts-btn shrink-0 w-7 h-7 rounded-full bg-slate-100 hover:bg-indigo-100 text-slate-600 hover:text-indigo-600 border border-slate-200/90 flex items-center justify-center transition active:scale-95" title="播放例句语音 (Example)">
+                                            <i class="fa-solid fa-volume-high text-[11px]"></i>
+                                        </button>
                                     </div>
                                 ` : ''}
                             </div>
@@ -1221,9 +1692,14 @@
             document.getElementById('progressText').innerText = `${currentCardIndex + 1} / ${sessionWords.length}`;
             const percent = ((currentCardIndex) / sessionWords.length) * 100;
             document.getElementById('progressBar').style.width = `${percent}%`;
+            prewarmCardAudioCache(wordObj);
+            if (currentCardIndex + 1 < sessionWords.length) {
+                prewarmCardAudioCache(sessionWords[currentCardIndex + 1]);
+            }
         }
 
         function endSession() {
+            stopSpeech();
             resetCardState(true);
             const flashEl = document.getElementById('flashcardArea');
             flashEl.classList.add('hidden');
@@ -1236,6 +1712,7 @@
         }
 
         window.resetSessionUI = () => {
+            stopSpeech();
             resetCardState(true);
             sessionWords = [];
             sessionOriginalStates = [];
